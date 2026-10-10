@@ -1,8 +1,15 @@
+
 import uuid
+from decimal import Decimal
+
 import pytest
 from sqlalchemy import text
-from backend.app.db.session import engine, SessionLocal, init_db
+
+from backend.app.db.session import engine, SessionLocal
+from backend.app.models.customer import Customer
+from backend.app.models.order_line import OrderLine
 from backend.app.models.purchase_order import PurchaseOrder
+from backend.app.models.vendor import Vendor
 
 
 def test_database_connection():
@@ -13,39 +20,76 @@ def test_database_connection():
 
 
 def test_purchase_order_lifecycle():
-    """Verify table creation, insertion, query, and cleanup of PurchaseOrder."""
-    init_db()
-
+    """Verify vendor, customer, purchase order, and line relationships."""
     db = SessionLocal()
-    test_po = PurchaseOrder(
-        id=uuid.uuid4(),
-        po_number="PO-TEST-001",
-        customer_name="Acme Industrial Supplies",
-        status="pending",
+
+    vendor = Vendor(
+        name="Summit Wholesale Distributors",
+        email="orders@summit.example",
+    )
+    customer = Customer(
+        name="Acme Industrial Supplies",
+        email="purchasing@acme.example",
     )
 
     try:
-        db.add(test_po)
+        db.add_all([vendor, customer])
+        db.flush()
+
+        po = PurchaseOrder(
+            id=uuid.uuid4(),
+            po_number="PO-TEST-001",
+            vendor_id=vendor.id,
+            customer_id=customer.id,
+            currency="USD",
+            status="draft",
+            subtotal=Decimal("100.0000"),
+            tax_amount=Decimal("10.0000"),
+            shipping_amount=Decimal("5.0000"),
+            discount_amount=Decimal("0.0000"),
+            grand_total=Decimal("115.0000"),
+        )
+
+        po.order_lines.append(
+            OrderLine(
+                line_number=1,
+                sku="TEST-001",
+                description="Industrial component",
+                quantity=Decimal("2.0000"),
+                unit="each",
+                unit_price=Decimal("50.0000"),
+                discount_amount=Decimal("0.0000"),
+                tax_amount=Decimal("10.0000"),
+                line_total=Decimal("110.0000"),
+            )
+        )
+
+        db.add(po)
         db.commit()
 
         queried = (
             db.query(PurchaseOrder)
-            .filter(PurchaseOrder.id == test_po.id)
-            .first()
+            .filter(PurchaseOrder.id == po.id)
+            .one()
         )
-        assert queried is not None
+
         assert queried.po_number == "PO-TEST-001"
-        assert queried.customer_name == "Acme Industrial Supplies"
-        assert queried.status == "pending"
+        assert queried.vendor.name == "Summit Wholesale Distributors"
+        assert queried.customer.name == "Acme Industrial Supplies"
+        assert len(queried.order_lines) == 1
+        assert queried.order_lines[0].sku == "TEST-001"
+        assert queried.order_lines[0].quantity == Decimal("2.0000")
+        assert queried.grand_total == Decimal("115.0000")
 
     finally:
-        db.delete(test_po)
+        # Delete the order first so its dependent line is removed too.
+        if po_id := locals().get("po"):
+            db.delete(po_id)
         db.commit()
 
-        remaining = (
-            db.query(PurchaseOrder)
-            .filter(PurchaseOrder.id == test_po.id)
-            .first()
-        )
-        assert remaining is None
+        if vendor in db:
+            db.delete(vendor)
+        if customer in db:
+            db.delete(customer)
+        db.commit()
         db.close()
