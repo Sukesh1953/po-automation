@@ -42,6 +42,12 @@ class PurchaseOrder(Base):
         ForeignKey("customers.id", ondelete="RESTRICT"),
         nullable=False,
     )
+    upload_id = Column(
+        Uuid,
+        ForeignKey("document_uploads.id", ondelete="SET NULL"),
+        nullable=True,
+        unique=True,
+    )
 
     po_date = Column(Date, nullable=True)
     requested_delivery_date = Column(Date, nullable=True)
@@ -87,4 +93,8 @@ class PurchaseOrder(Base):
         back_populates="purchase_order",
         cascade="all, delete-orphan",
         order_by="OrderLine.line_number",
+    )
+    document_upload = relationship(
+        "DocumentUpload",
+        back_populates="purchase_order",
     )

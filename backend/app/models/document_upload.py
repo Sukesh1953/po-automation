@@ -2,6 +2,7 @@
 import uuid
 
 from sqlalchemy import Column, DateTime, Integer, String, Uuid, func
+from sqlalchemy.orm import relationship
 
 from backend.app.db.session import Base
 
@@ -23,4 +24,10 @@ class DocumentUpload(Base):
         DateTime(timezone=True),
         nullable=False,
         server_default=func.now(),
+    )
+
+    purchase_order = relationship(
+        "PurchaseOrder",
+        back_populates="document_upload",
+        uselist=False,
     )
